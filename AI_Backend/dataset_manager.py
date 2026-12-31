@@ -102,6 +102,8 @@ class Manager(QMainWindow):
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(1000);self.log.setMaximumHeight(115);layout.addWidget(self.log)
         self.timer=QTimer(self);self.timer.timeout.connect(self.scan);self.timer.start(2500)
         self.refresh_classes();self.refresh_table()
+        self.observer=connect(self.path)
+        self.data_version=self.observer.execute('PRAGMA data_version').fetchone()[0]
     def error(self,e): QMessageBox.warning(self,"Dataset Manager",str(e))
     def refresh_classes(self):
         old=self.filter.currentData(); old_label=self.label_class.currentText()
@@ -193,7 +195,10 @@ class Manager(QMainWindow):
         try:
             results=drain(self.path)
             for status,name,detail in results:self.log.appendPlainText(f"{status}: {name} | {detail}")
-            if results:self.refresh_table()
+            version=self.observer.execute("PRAGMA data_version").fetchone()[0]
+            if results or version!=self.data_version:
+                self.data_version=version
+                self.refresh_classes();self.refresh_table()
         except Exception as e:self.log.appendPlainText(str(e))
     def review(self):
         if not self.current:return self.error("Select a clip first")
@@ -224,6 +229,7 @@ class Manager(QMainWindow):
     def closeEvent(self,event):
         if self.proc and self.proc.state()!=QProcess.ProcessState.NotRunning:
             self.error("Training is running. Close after it finishes.");event.ignore();return
+        self.observer.close()
         super().closeEvent(event)
 
 def main():
